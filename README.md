@@ -1,73 +1,72 @@
 # ForgeLocation
 
-Location-based background triggers for iOS — geofencing, significant location changes, and visits.
+Location triggers for iOS — geofencing, significant changes, and visits.
+
+![Swift 6.3+](https://img.shields.io/badge/Swift-6.3+-orange.svg)
+![iOS 18+](https://img.shields.io/badge/iOS-18+-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)
+[![Release](https://img.shields.io/github/v/release/stefanprojchev/ForgeLocation)](https://github.com/stefanprojchev/ForgeLocation/releases)
+
+📖 **[Full documentation →](https://stefanprojchev.github.io/ForgeLocation/)**
+
+---
+
+ForgeLocation wraps `CLLocationManager` in a handler-based registry. Register your handlers, declare which events they care about, and ForgeLocation dispatches matching events to them — including from the background.
+
+## Monitoring types
+
+| Type | Triggers on | Battery | Survives termination |
+|---|---|---|---|
+| **Region monitoring** | Enter/exit circular region | Low | ✅ |
+| **Significant changes** | ~500m movement | Very low | ✅ relaunches app |
+| **Visit monitoring** | Arrival / departure at a place | Minimal | ✅ |
+
+All three deliver events in the background via the same handler pattern.
+
+## Features
+
+- **Handler-based dispatch** — define small handlers, declare interests, let the registry route events
+- **Unified event model** — `LocationTriggerEvent` wraps region, significant-change, visit, and error events in one enum
+- **Concurrent dispatch** — matching handlers run concurrently within the background time budget
+- **Dependency-injected observers** — registry takes `ConnectivityObserving` and `ProtectedDataObserving` from [ForgeObservers](https://github.com/stefanprojchev/ForgeObservers) or your own implementations
+- **Sendable value types** — `Coordinate`, `LocationSnapshot`, `RegionEvent`, and `VisitEvent` all conform to `Sendable` with public initializers for tests and analytics replay
 
 ## Requirements
 
-- iOS 16+
-- Swift 6.0+
+- **iOS** 18+
+- **Swift** 6.3+ (Xcode 26 or later)
+- `Always` location authorization for background delivery
+- `NSLocationAlwaysAndWhenInUseUsageDescription` and `location` background mode in Info.plist
 
 ## Installation
 
-### Swift Package Manager
+### Xcode
 
-Add ForgeLocation to your project via Xcode:
+1. **File → Add Package Dependencies…**
+2. Paste `https://github.com/stefanprojchev/ForgeLocation.git`
+3. Set rule to **Up to Next Major** from `1.0.0`
 
-1. **File > Add Package Dependencies...**
-2. Enter the repository URL
-3. Select the version rule and add to your target
-
-Or add it directly to your `Package.swift`:
+### Package.swift
 
 ```swift
 dependencies: [
     .package(url: "https://github.com/stefanprojchev/ForgeLocation.git", from: "1.0.0")
+],
+targets: [
+    .target(
+        name: "YourApp",
+        dependencies: ["ForgeLocation"]
+    )
 ]
 ```
 
 ## Quick Start
 
+### 1. Define a handler
+
 ```swift
 import ForgeLocation
 
-// 1. Create the registry
-let registry = LocationTriggerRegistry(
-    connectivity: connectivityObserver,
-    protectedData: protectedDataObserver
-)
-
-// 2. Register handlers
-registry.addHandler(GeofenceNotificationHandler())
-registry.addHandler(LocationAnalyticsHandler())
-
-// 3. Start monitoring
-registry.requestAlwaysAuthorization()
-registry.addRegion(
-    identifier: "office",
-    center: Coordinate(latitude: 41.9981, longitude: 21.4254),
-    radius: 200
-)
-registry.startSignificantLocationChanges()
-registry.startVisitMonitoring()
-```
-
-## LocationTriggerEvent
-
-A unified event type wrapping all location trigger types:
-
-| Case | Payload | Trigger |
-|------|---------|---------|
-| `.regionEntered(RegionEvent)` | Region ID, center, radius, location | User entered a geofence |
-| `.regionExited(RegionEvent)` | Region ID, center, radius, location | User exited a geofence |
-| `.significantLocationChange(LocationSnapshot)` | Lat, lng, altitude, accuracy, timestamp | ~500m movement |
-| `.visit(VisitEvent)` | Coordinate, arrival/departure dates | User arrived at or left a place |
-| `.error(LocationTriggerError)` | Error details | Monitoring failure or permission denial |
-
-## LocationTriggerHandler
-
-Handlers declare which events they care about via `interests` and receive only matching events:
-
-```swift
 final class GeofenceNotificationHandler: LocationTriggerHandler {
     let id = "geofence.notification"
     let interests: Set<LocationTriggerInterest> = [.regionEnter, .regionExit]
@@ -75,9 +74,15 @@ final class GeofenceNotificationHandler: LocationTriggerHandler {
     func handle(_ event: LocationTriggerEvent, context: LocationTriggerContext) async {
         switch event {
         case .regionEntered(let region):
-            await notify("Arrived at \(region.regionIdentifier)")
+            await NotificationService.send(
+                title: "Welcome!",
+                body: "You arrived at \(region.regionIdentifier)"
+            )
         case .regionExited(let region):
-            await notify("Left \(region.regionIdentifier)")
+            await NotificationService.send(
+                title: "Goodbye!",
+                body: "You left \(region.regionIdentifier)"
+            )
         default:
             break
         }
@@ -85,65 +90,72 @@ final class GeofenceNotificationHandler: LocationTriggerHandler {
 }
 ```
 
-Available interests: `.regionEnter`, `.regionExit`, `.significantLocationChange`, `.visit`, `.error`.
-
-## LocationTriggerRegistry
-
-Manages `CLLocationManager` setup, delegate callbacks, and handler dispatch:
+### 2. Register and start monitoring
 
 ```swift
-// Geofencing
-registry.addRegion(identifier: "home", center: coord, radius: 100)
-registry.removeRegion(identifier: "home")
-registry.monitoredRegionIdentifiers // current set
+import ForgeLocation
+import ForgeObservers
 
-// Significant location changes (survives app termination)
-registry.startSignificantLocationChanges()
-registry.stopSignificantLocationChanges()
+@MainActor
+func setupLocation() {
+    let registry = LocationTriggerRegistry(
+        connectivity: ConnectivityObserver(),
+        protectedData: ProtectedDataObserver()
+    )
 
-// Visit monitoring (lowest battery impact)
-registry.startVisitMonitoring()
-registry.stopVisitMonitoring()
+    registry.addHandler(GeofenceNotificationHandler())
+    registry.addHandler(LocationAnalyticsHandler())
 
-// Permissions
-registry.requestWhenInUseAuthorization()
-registry.requestAlwaysAuthorization()
+    registry.requestAlwaysAuthorization()
 
-// Stop everything
-registry.stopAll()
+    // Monitor a circular region around the office
+    registry.addRegion(
+        identifier: "office",
+        center: Coordinate(latitude: 41.9981, longitude: 21.4254),
+        radius: 200
+    )
+
+    registry.startSignificantLocationChanges()
+    registry.startVisitMonitoring()
+}
 ```
 
-Multiple handlers can react to the same event concurrently — e.g., one sends a notification, another logs analytics, another triggers a sync.
+## Info.plist
 
-## Background Delivery
+```xml
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+<string>Used to trigger notifications when you arrive at or leave key locations.</string>
 
-All three monitoring types deliver events in the background:
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Used to show content relevant to your location.</string>
 
-- **Region monitoring** — wakes the app on enter/exit
-- **Significant location changes** — wakes the app on ~500m movement, may relaunch after termination
-- **Visit monitoring** — wakes the app on arrive/depart
+<key>UIBackgroundModes</key>
+<array>
+    <string>location</string>
+</array>
+```
 
-Your Info.plist must include `NSLocationAlwaysAndWhenInUseUsageDescription` for background location access.
+## Documentation
 
-## Thread Safety
+- **[Getting Started](https://stefanprojchev.github.io/ForgeLocation/docs/getting-started/)**
+- **[Region Monitoring](https://stefanprojchev.github.io/ForgeLocation/docs/region-monitoring/)** · **[Significant Changes](https://stefanprojchev.github.io/ForgeLocation/docs/significant-changes/)** · **[Visit Monitoring](https://stefanprojchev.github.io/ForgeLocation/docs/visit-monitoring/)**
+- **[Events](https://stefanprojchev.github.io/ForgeLocation/docs/events/)** — the unified `LocationTriggerEvent` model
 
-`LocationTriggerRegistry` is `@unchecked Sendable`. Handlers are protected with `NSLock`. `CLLocationManager` is created once and delegate callbacks are dispatched into `Task` blocks. All event models (`RegionEvent`, `LocationSnapshot`, `VisitEvent`, `Coordinate`) are `Sendable` value types.
+## The Forge Family
 
-## Forge Ecosystem
-
-ForgeLocation is part of the **Forge** family of Swift packages for iOS:
+ForgeLocation is part of the **Forge** family of Swift packages for iOS.
 
 | Package | Description |
-|---------|-------------|
-| [ForgeCore](https://github.com/stefanprojchev/ForgeCore) | Thread-safe utilities — `LockedState` and `SendableFileManager` |
-| [ForgeInject](https://github.com/stefanprojchev/ForgeInject) | Lightweight dependency injection with property wrapper |
-| [ForgeObservers](https://github.com/stefanprojchev/ForgeObservers) | Reactive system observers (connectivity, lifecycle, keyboard, and more) |
-| [ForgeStorage](https://github.com/stefanprojchev/ForgeStorage) | Type-safe persistence — key-value, file storage, and Keychain |
-| [ForgeBackgroundTasks](https://github.com/stefanprojchev/ForgeBackgroundTasks) | BGTaskScheduler registration, scheduling, and dispatch |
-| **ForgeLocation** | Location-based triggers — geofencing, significant changes, visits |
-| [ForgePush](https://github.com/stefanprojchev/ForgePush) | Push notification management — permissions, tokens, silent and visible routing |
-| [ForgeOrchestrator](https://github.com/stefanprojchev/ForgeOrchestrator) | Sequence, pipeline, and monitor orchestrators for iOS app flows |
+|---|---|
+| [ForgeCore](https://github.com/stefanprojchev/ForgeCore) | Thread-safe primitives for iOS Swift packages. |
+| [ForgeInject](https://github.com/stefanprojchev/ForgeInject) | Dependency injection with constructor and property wrapper support. |
+| [ForgeObservers](https://github.com/stefanprojchev/ForgeObservers) | Reactive system observers — connectivity, lifecycle, keyboard, and more. |
+| [ForgeStorage](https://github.com/stefanprojchev/ForgeStorage) | Type-safe key-value, file, and Keychain storage. |
+| [ForgeOrchestrator](https://github.com/stefanprojchev/ForgeOrchestrator) | Orchestrate app flows — startup gates, data pipelines, and continuous monitors. |
+| [ForgePush](https://github.com/stefanprojchev/ForgePush) | Push notification management — permissions, tokens, and routing. |
+| **ForgeLocation** | Location triggers — geofencing, significant changes, and visits. |
+| [ForgeBackgroundTasks](https://github.com/stefanprojchev/ForgeBackgroundTasks) | Background task scheduling and dispatch. |
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+ForgeLocation is released under the MIT License. See [LICENSE](LICENSE).
