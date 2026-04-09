@@ -1,0 +1,107 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import PageNavigation from "../../components/PageNavigation.astro";
+
+const locationModuleCode = `import ForgeInject
+import ForgeLocation
+import ForgeObservers
+
+struct LocationModule: ForgeRegisterProtocol {
+    func registerDependencies(in container: ForgeContainerProtocol) {
+        // Register the registry as a singleton
+        container.register(with: .singleton) { resolver in
+            let registry = LocationTriggerRegistry(
+                connectivity: resolver.resolve(ConnectivityObserving.self),
+                protectedData: resolver.resolve(ProtectedDataObserving.self)
+            )
+
+            // Register handlers
+            registry.addHandler(GeofenceNotificationHandler())
+            registry.addHandler(LocationAnalyticsHandler())
+
+            // Start monitoring
+            registry.requestAlwaysAuthorization()
+            registry.startSignificantLocationChanges()
+            registry.addRegion(
+                identifier: "office",
+                center: Coordinate(latitude: 41.9981, longitude: 21.4254),
+                radius: 200
+            )
+
+            return registry
+        }
+    }
+}`;
+
+const appEntryCode = `import SwiftUI
+import ForgeInject
+import ForgeObservers
+import ForgeLocation
+
+@main
+struct TaskFlowApp: App {
+    init() {
+        let container = ForgeContainer()
+        ObserverModule().registerDependencies(in: container)
+        LocationModule().registerDependencies(in: container)
+        ForgeContainer.shared = container
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}`;
+
+const viewModelCode = `import ForgeInject
+import ForgeLocation
+
+@Observable
+final class LocationSettingsViewModel {
+    @ForgeInject var registry: LocationTriggerRegistry
+
+    var monitoredRegions: Set<String> = []
+
+    func loadMonitoredRegions() {
+        monitoredRegions = registry.monitoredRegionIdentifiers
+    }
+
+    func addHomeRegion(latitude: Double, longitude: Double) {
+        registry.addRegion(
+            identifier: "home",
+            center: Coordinate(latitude: latitude, longitude: longitude),
+            radius: 150
+        )
+        monitoredRegions = registry.monitoredRegionIdentifiers
+    }
+
+    func removeRegion(_ identifier: String) {
+        registry.removeRegion(identifier: identifier)
+        monitoredRegions = registry.monitoredRegionIdentifiers
+    }
+}`;
+---
+
+<DocsLayout title="With ForgeInject" section="examples">
+  <h1>With ForgeInject</h1>
+  <p class="text-lg text-muted-foreground mt-1 mb-8">Register <code>LocationTriggerRegistry</code> in a DI container using <a href="https://github.com/stefanprojchev/ForgeInject">ForgeInject</a>, and inject it anywhere in the app.</p>
+
+  <h2>LocationModule</h2>
+  <p>Create a <code>ForgeRegisterProtocol</code> struct that builds the registry as a singleton. The registry resolves its <code>ConnectivityObserving</code> and <code>ProtectedDataObserving</code> dependencies from the container, so <code>ObserverModule</code> must be registered first.</p>
+  <CodeBlock code={locationModuleCode} title="LocationModule.swift" />
+
+  <h2>App Entry Point</h2>
+  <p>Register both modules at launch. <code>ObserverModule</code> must come before <code>LocationModule</code> since the registry resolves observer dependencies from the container.</p>
+  <CodeBlock code={appEntryCode} title="TaskFlowApp.swift" />
+
+  <h2>ViewModel with @ForgeInject</h2>
+  <p>Use <code>@ForgeInject</code> to resolve the registry without manual constructor injection. Any ViewModel that needs to add or remove regions can access it directly.</p>
+  <CodeBlock code={viewModelCode} title="LocationSettingsViewModel.swift" />
+
+  <PageNavigation
+    prevHref="examples/geofencing"
+    prevLabel="Geofencing"
+  />
+</DocsLayout>

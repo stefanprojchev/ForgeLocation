@@ -1,0 +1,101 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import PageNavigation from "../../components/PageNavigation.astro";
+
+const addRegion = `// Basic region — notify on both entry and exit
+registry.addRegion(
+    identifier: "office",
+    center: Coordinate(latitude: 41.9981, longitude: 21.4254),
+    radius: 200
+)
+
+// Entry-only region
+registry.addRegion(
+    identifier: "airport",
+    center: Coordinate(latitude: 41.9614, longitude: 21.6214),
+    radius: 500,
+    notifyOnEntry: true,
+    notifyOnExit: false
+)
+
+// Check what's currently monitored
+let ids = registry.monitoredRegionIdentifiers
+// Set<String> — e.g. {"office", "airport"}`;
+
+const removeRegion = `// Remove a specific region
+registry.removeRegion(identifier: "office")
+
+// Remove all regions at once
+registry.removeAllRegions()`;
+
+const handlerCode = `import ForgeLocation
+
+final class RegionHandler: LocationTriggerHandler {
+    let id = "region.handler"
+    let interests: Set<LocationTriggerInterest> = [.regionEnter, .regionExit]
+
+    func handle(_ event: LocationTriggerEvent, context: LocationTriggerContext) async {
+        switch event {
+        case .regionEntered(let region):
+            print("Entered: \\(region.regionIdentifier)")
+            if let loc = region.location {
+                print("  at \\(loc.latitude), \\(loc.longitude)")
+            }
+        case .regionExited(let region):
+            print("Exited: \\(region.regionIdentifier)")
+        default:
+            break
+        }
+    }
+}`;
+
+const regionEventType = `public struct RegionEvent: Sendable {
+    /// The identifier you assigned when calling addRegion().
+    public let regionIdentifier: String
+
+    /// The center coordinate of the monitored region.
+    public let center: Coordinate
+
+    /// The radius of the monitored region in meters.
+    public let radius: Double
+
+    /// The device's location at event time, if available.
+    public let location: LocationSnapshot?
+}`;
+---
+
+<DocsLayout title="Region Monitoring" section="docs">
+  <h1>Region Monitoring</h1>
+  <p class="text-lg text-muted-foreground mt-1 mb-8">Monitor circular geographic regions and receive callbacks when the device enters or exits them.</p>
+
+  <h2>addRegion()</h2>
+  <p>Call <code>addRegion()</code> to start monitoring a circular region. The <code>identifier</code> is your key — it appears in every <code>RegionEvent</code> for that region. The radius is automatically clamped to <code>CLLocationManager.maximumRegionMonitoringDistance</code>.</p>
+  <CodeBlock code={addRegion} title="Adding regions" />
+
+  <div class="not-prose my-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4">
+    <p class="text-[13px] text-amber-200"><strong>Device limit</strong> — iOS allows up to 20 simultaneously monitored regions per app. If you need more, implement region swapping: add regions near the current location, remove distant ones.</p>
+  </div>
+
+  <h2>removeRegion() / removeAllRegions()</h2>
+  <p>Stop monitoring specific regions or clear all regions at once. Regions persist across app launches — call <code>removeAllRegions()</code> if you want a clean slate on startup.</p>
+  <CodeBlock code={removeRegion} title="Removing regions" />
+
+  <h2>monitoredRegionIdentifiers</h2>
+  <p>A computed property returning the identifiers of all currently monitored regions. Useful for checking whether a region is already active before adding a duplicate.</p>
+
+  <h2>RegionEvent</h2>
+  <p>Both <code>.regionEntered</code> and <code>.regionExited</code> carry a <code>RegionEvent</code> with context about the region and the device's location at the time of the event.</p>
+  <CodeBlock code={regionEventType} title="RegionEvent" />
+
+  <h2>Handler</h2>
+  <p>Register a handler with <code>.regionEnter</code> and/or <code>.regionExit</code> interests. The registry dispatches only matching events.</p>
+  <CodeBlock code={handlerCode} title="RegionHandler.swift" />
+
+  <PageNavigation
+    prevHref="docs/getting-started"
+    prevLabel="Getting Started"
+    nextHref="docs/significant-changes"
+    nextLabel="Significant Changes"
+  />
+</DocsLayout>

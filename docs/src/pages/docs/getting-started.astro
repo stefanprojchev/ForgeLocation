@@ -1,0 +1,171 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import CodeBlock from "../../components/CodeBlock.astro";
+import PageNavigation from "../../components/PageNavigation.astro";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../components/starwind/tabs";
+
+const spmDeps = `dependencies: [
+    .package(url: "https://github.com/stefanprojchev/ForgeLocation.git", from: "1.0.0")
+]`;
+
+const spmTarget = `targets: [
+    .target(
+        name: "YourApp",
+        dependencies: ["ForgeLocation"]
+    )
+]`;
+
+const cliCommand = `swift package add-dependency https://github.com/stefanprojchev/ForgeLocation.git --from 1.0.0`;
+
+const infoPlist = `<!-- Info.plist -->
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+<string>Used to trigger background sync when you arrive at or leave key locations.</string>
+
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Used to show relevant content based on your location.</string>
+
+<!-- Required for background delivery -->
+<key>UIBackgroundModes</key>
+<array>
+    <string>location</string>
+</array>`;
+
+const setupCode = `import ForgeLocation
+import ForgeObservers
+
+// 1. Create the registry, passing ForgeObservers instances
+let registry = LocationTriggerRegistry(
+    connectivity: ConnectivityObserver(),
+    protectedData: ProtectedDataObserver()
+)
+
+// 2. Register one or more handlers
+registry.addHandler(GeofenceNotificationHandler())
+registry.addHandler(LocationAnalyticsHandler())
+
+// 3. Request "Always" authorization (required for background triggers)
+registry.requestAlwaysAuthorization()
+
+// 4. Start the monitoring types you need
+registry.addRegion(
+    identifier: "office",
+    center: Coordinate(latitude: 41.9981, longitude: 21.4254),
+    radius: 200
+)
+registry.startSignificantLocationChanges()
+registry.startVisitMonitoring()`;
+
+const handlerCode = `import ForgeLocation
+
+final class GeofenceNotificationHandler: LocationTriggerHandler {
+    let id = "geofence.notification"
+    let interests: Set<LocationTriggerInterest> = [.regionEnter, .regionExit]
+
+    func handle(_ event: LocationTriggerEvent, context: LocationTriggerContext) async {
+        switch event {
+        case .regionEntered(let region):
+            // Send a local notification, trigger a sync, etc.
+            print("Entered region: \\(region.regionIdentifier)")
+        case .regionExited(let region):
+            print("Exited region: \\(region.regionIdentifier)")
+        default:
+            break
+        }
+    }
+}`;
+---
+
+<DocsLayout title="Getting Started" section="docs">
+  <h1>Getting Started</h1>
+  <p class="text-lg text-muted-foreground mt-1 mb-8">Install ForgeLocation, configure permissions, and register your first location trigger handler.</p>
+
+  <h2>Requirements</h2>
+  <ul>
+    <li>iOS 18+</li>
+    <li>Swift 6.3+ (Xcode 26 or later)</li>
+  </ul>
+
+  <h2>Installation</h2>
+
+  <Tabs defaultValue="xcode" syncKey="install" class="not-prose my-6">
+    <TabsList>
+      <TabsTrigger value="xcode">Xcode UI</TabsTrigger>
+      <TabsTrigger value="package-swift">Package.swift</TabsTrigger>
+      <TabsTrigger value="cli">Swift CLI</TabsTrigger>
+    </TabsList>
+    <TabsContent value="xcode">
+      <div class="mt-4 space-y-2 text-[15px] text-foreground">
+        <ol class="list-decimal space-y-1.5 pl-5">
+          <li>Open your project in Xcode.</li>
+          <li>Go to <strong>File &rarr; Add Package Dependencies&hellip;</strong></li>
+          <li>Paste the repository URL: <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px]">https://github.com/stefanprojchev/ForgeLocation.git</code></li>
+          <li>Set the version rule to <strong>Up to Next Major</strong> from <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px]">1.0.0</code>.</li>
+          <li>Select your app target and click <strong>Add Package</strong>.</li>
+        </ol>
+      </div>
+    </TabsContent>
+    <TabsContent value="package-swift">
+      <CodeBlock code={spmDeps} title="Package.swift -- dependencies" />
+      <CodeBlock code={spmTarget} title="Package.swift -- target" />
+    </TabsContent>
+    <TabsContent value="cli">
+      <CodeBlock code={cliCommand} lang="bash" title="Terminal" />
+    </TabsContent>
+  </Tabs>
+
+  <h2>Info.plist Permissions</h2>
+  <p>Background location delivery requires two usage description keys and the <code>location</code> background mode. Add these to your app's <code>Info.plist</code>.</p>
+  <CodeBlock code={infoPlist} lang="xml" title="Info.plist" />
+
+  <div class="not-prose my-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4">
+    <p class="text-[13px] text-amber-200"><strong>Always authorization required</strong> — Region monitoring, significant location changes, and visit monitoring all require <code class="rounded bg-amber-500/10 px-1 py-0.5 text-[12px]">Always</code> location permission. When In Use is not sufficient for background delivery.</p>
+  </div>
+
+  <h2>Registry Setup</h2>
+  <p><code>LocationTriggerRegistry</code> is the central coordinator. Create it once, register your handlers, request authorization, then start the monitoring types you need. Treat it as a singleton.</p>
+  <CodeBlock code={setupCode} title="AppSetup.swift" />
+
+  <h2>Implementing a Handler</h2>
+  <p>Handlers conform to <code>LocationTriggerHandler</code>. Declare which events you care about via <code>interests</code> — the registry only calls your handler for matching events.</p>
+  <CodeBlock code={handlerCode} title="GeofenceNotificationHandler.swift" />
+
+  <h2>Monitoring Types Summary</h2>
+
+  <div class="not-prose my-6 overflow-x-auto">
+    <table class="w-full text-[13px]">
+      <thead>
+        <tr class="border-b border-border/60">
+          <th class="py-2 pr-4 text-left font-medium text-muted-foreground">Type</th>
+          <th class="py-2 pr-4 text-left font-medium text-muted-foreground">Trigger</th>
+          <th class="py-2 pr-4 text-left font-medium text-muted-foreground">Battery</th>
+          <th class="py-2 text-left font-medium text-muted-foreground">Survives termination</th>
+        </tr>
+      </thead>
+      <tbody class="text-foreground">
+        <tr class="border-b border-border/30">
+          <td class="py-2 pr-4 font-mono text-amber-400">Region monitoring</td>
+          <td class="py-2 pr-4">Enter / exit circular region</td>
+          <td class="py-2 pr-4">Low</td>
+          <td class="py-2">Yes</td>
+        </tr>
+        <tr class="border-b border-border/30">
+          <td class="py-2 pr-4 font-mono text-amber-400">Significant changes</td>
+          <td class="py-2 pr-4">~500m movement</td>
+          <td class="py-2 pr-4">Very low</td>
+          <td class="py-2">Yes — relaunches app</td>
+        </tr>
+        <tr>
+          <td class="py-2 pr-4 font-mono text-amber-400">Visit monitoring</td>
+          <td class="py-2 pr-4">Arrival / departure at a place</td>
+          <td class="py-2 pr-4">Minimal</td>
+          <td class="py-2">Yes</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <PageNavigation
+    nextHref="docs/region-monitoring"
+    nextLabel="Region Monitoring"
+  />
+</DocsLayout>
