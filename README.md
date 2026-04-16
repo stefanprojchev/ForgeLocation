@@ -7,8 +7,6 @@ Location triggers for iOS — geofencing, significant changes, and visits.
 ![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)
 [![Release](https://img.shields.io/github/v/release/stefanprojchev/ForgeLocation)](https://github.com/stefanprojchev/ForgeLocation/releases)
 
-📖 **[Full documentation →](https://stefanprojchev.github.io/ForgeLocation/)**
-
 ---
 
 ForgeLocation wraps `CLLocationManager` in a handler-based registry. Register your handlers, declare which events they care about, and ForgeLocation dispatches matching events to them — including from the background.
@@ -134,12 +132,6 @@ func setupLocation() {
     <string>location</string>
 </array>
 ```
-
-## Documentation
-
-- **[Getting Started](https://stefanprojchev.github.io/ForgeLocation/docs/getting-started/)**
-- **[Region Monitoring](https://stefanprojchev.github.io/ForgeLocation/docs/region-monitoring/)** · **[Significant Changes](https://stefanprojchev.github.io/ForgeLocation/docs/significant-changes/)** · **[Visit Monitoring](https://stefanprojchev.github.io/ForgeLocation/docs/visit-monitoring/)**
-- **[Events](https://stefanprojchev.github.io/ForgeLocation/docs/events/)** — the unified `LocationTriggerEvent` model
 
 ## The Forge Family
 
