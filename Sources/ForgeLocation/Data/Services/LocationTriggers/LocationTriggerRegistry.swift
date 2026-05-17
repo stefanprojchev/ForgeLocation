@@ -72,7 +72,7 @@ import OSLog
 @MainActor
 public final class LocationTriggerRegistry: NSObject, @unchecked Sendable {
 
-    // MARK: - Properties
+    // MARK: - Dependencies
 
     private let logger = Logger(subsystem: "core.location", category: "triggers")
     private let handlers = LockedState<[any LocationTriggerHandler]>([])
@@ -80,7 +80,7 @@ public final class LocationTriggerRegistry: NSObject, @unchecked Sendable {
     private let connectivity: ConnectivityObserving
     private let protectedData: ProtectedDataObserving
 
-    // MARK: - Initialization
+    // MARK: - Init
 
     /// Creates a location trigger registry.
     ///
@@ -241,8 +241,6 @@ public final class LocationTriggerRegistry: NSObject, @unchecked Sendable {
         logger.info("Stopped all location monitoring")
     }
 
-    // MARK: - Internal (Test Helpers)
-
     /// IDs of all currently-registered handlers. Used by tests to verify registration state.
     internal var registeredHandlerIDs: [String] {
         handlers.withLock { $0.map(\.id) }
@@ -291,15 +289,11 @@ public final class LocationTriggerRegistry: NSObject, @unchecked Sendable {
     }
 }
 
-// MARK: - Bundle Background Modes
-
 private extension Bundle {
     var backgroundModes: [String] {
         (infoDictionary?["UIBackgroundModes"] as? [String]) ?? []
     }
 }
-
-// MARK: - CLLocationManagerDelegate
 
 extension LocationTriggerRegistry: CLLocationManagerDelegate {
 
